@@ -481,7 +481,7 @@
   </div>
   <div id="quiz-panel" class="panel" aria-labelledby="quiz-title">
     <h2 id="quiz-title">Lern-Quiz für Tests</h2>
-    <p class="small-note">Wähle Fach und Klasse. Ein Foto ist optional. Eine Runde hat 10 Fragen.</p>
+    <p class="small-note">Wähle Fach, Klasse und die Fragenzahl. Ein Foto ist optional. In der App gibt es kein Tageslimit für Runden.</p>
     <div id="quiz-setup">
       <label class="field-label" for="quiz-subject">Fach</label>
       <select id="quiz-subject">
@@ -491,14 +491,16 @@
       <select id="quiz-grade">
         <option value="1">Klasse 1</option><option value="2">Klasse 2</option><option value="3">Klasse 3</option><option value="4">Klasse 4</option><option value="5" selected>Klasse 5</option><option value="6">Klasse 6</option><option value="7">Klasse 7</option><option value="8">Klasse 8</option><option value="9">Klasse 9</option><option value="10">Klasse 10</option><option value="11">Klasse 11</option><option value="12">Klasse 12</option><option value="13">Klasse 13</option>
       </select>
+      <label class="field-label" for="quiz-count">Fragen pro Runde</label>
+      <select id="quiz-count"><option value="5">5 Fragen</option><option value="10" selected>10 Fragen</option><option value="15">15 Fragen</option><option value="20">20 Fragen</option></select>
       <label class="field-label" for="quiz-topic">Thema (optional)</label>
       <input id="quiz-topic" type="text" maxlength="160" placeholder="Zum Beispiel: Bruchrechnung">
       <label class="field-label" for="quiz-photo">Foto von Lernstoff (optional)</label>
       <input id="quiz-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
       <label class="quiz-consent"><input id="quiz-consent" type="checkbox"><span>Meine Eltern oder Erziehungsberechtigten haben zugestimmt. Ich bin einverstanden, dass Fach, Klasse, Thema und – falls ausgewählt – mein Foto an GroqCloud gesendet werden, damit Qwen Fragen erstellt. Das GroqCloud-Konto und der API-Schlüssel werden von einer erwachsenen Person ab 18 Jahren verwaltet. Ohne Zustimmung startet das Quiz nicht.</span></label>
       <p class="small-note">Groq speichert Anfragen standardmäßig nicht. Bei technischen Problemen oder vermutetem Missbrauch können sie bis zu 30 Tage protokolliert und in den USA gespeichert werden. Die API-Nutzung kann Kosten verursachen. <a href="https://console.groq.com/docs/your-data" target="_blank" rel="noopener noreferrer">Groqs Datenschutzhinweise</a>.</p>
-      <p class="small-note">Lade nur Schulmaterial ohne Namen, Gesichter oder andere persönliche Daten hoch. Untis speichert das Foto und das Quiz nicht. KI-Fragen können Fehler enthalten: Prüfe Antworten mit deinen Unterlagen und melde problematische Fragen. Höchstens 3 neue Runden pro Konto und Tag.</p>
-      <button class="menu-btn" id="quiz-generate" type="button">10 Fragen erstellen</button>
+      <p class="small-note">Lade nur Schulmaterial ohne Namen, Gesichter oder andere persönliche Daten hoch. Untis speichert das Foto und das Quiz nicht. KI-Fragen können Fehler enthalten: Prüfe Antworten mit deinen Unterlagen und melde problematische Fragen. Du kannst beliebig viele Runden starten. Je mehr Fragen du wählst, desto länger dauert die Erstellung.</p>
+      <button class="menu-btn" id="quiz-generate" type="button">Fragen erstellen</button>
       <p id="quiz-status" class="small-note" role="status"></p>
     </div>
     <div id="quiz-play" hidden>
@@ -1090,10 +1092,11 @@
     if(!cloudClient)throw new Error('Die Spielkonto-Verbindung ist nicht geladen.');
     const {data:{session},error:sessionError}=await cloudClient.auth.getSession();if(sessionError||!session?.user)throw new Error('Bitte melde dich zuerst unter „Konto & Cloud“ an.');
     const file=$('quiz-photo').files?.[0]||null,photo=file?await makeQuizPhoto(file):null;
-    const body={subject:$('quiz-subject').value,grade:Number($('quiz-grade').value),topic:$('quiz-topic').value.trim(),photo};
+    const questionCount=Number($('quiz-count').value);
+    const body={subject:$('quiz-subject').value,grade:Number($('quiz-grade').value),topic:$('quiz-topic').value.trim(),questionCount,photo};
     const {data,error}=await cloudClient.functions.invoke('generate-quiz',{body});
     if(error)throw new Error(error.message||'Quiz-Dienst nicht erreichbar. Bitte prüfe die Verbindung und versuche es später erneut.');
-    if(!data||!Array.isArray(data.questions)||data.questions.length!==10)throw new Error('Der Quiz-Dienst hat keine vollständige Runde zurückgegeben.');
+    if(!data||!Array.isArray(data.questions)||data.questions.length!==questionCount)throw new Error('Der Quiz-Dienst hat nicht die ausgewählte Anzahl an Fragen zurückgegeben.');
     for(const q of data.questions)if(typeof q.question!=='string'||!Array.isArray(q.options)||q.options.length!==4||!Number.isInteger(q.correctIndex)||q.correctIndex<0||q.correctIndex>3)throw new Error('Die erstellten Fragen hatten ein ungültiges Format. Bitte versuche es erneut.');
     activeQuiz=data.questions;quizIndex=0;quizCorrect=0;quizFiftyUsed=false;quizAnswered=false;$('quiz-setup').hidden=true;$('quiz-result').hidden=true;$('quiz-play').hidden=false;quizMessage('');renderQuizQuestion();
   }
@@ -1135,7 +1138,7 @@
   function finishQuiz() {
     $('quiz-play').hidden=true;$('quiz-result').hidden=false;const perfect=quizCorrect===activeQuiz.length;
     if(perfect){shopPoints+=1000;safeSet(SHOP_POINTS_KEY,shopPoints);updateShopBalance();}
-    $('quiz-result-text').textContent='Du hast '+quizCorrect+' von '+activeQuiz.length+' Fragen richtig. '+(quizCorrect*500+(perfect?1000:0))+' Shop-Punkte erhalten.'+(perfect?' Darin ist der 1.000-Punkte-Bonus für 10 von 10 enthalten.':'');$('quiz-again').focus();
+    $('quiz-result-text').textContent='Du hast '+quizCorrect+' von '+activeQuiz.length+' Fragen richtig. '+(quizCorrect*500+(perfect?1000:0))+' Shop-Punkte erhalten.'+(perfect?' Du erhältst den 1.000-Punkte-Bonus für eine perfekte Runde.':'');$('quiz-again').focus();
   }
   function resetQuizView() {
     activeQuiz=[];quizIndex=0;quizCorrect=0;quizFiftyUsed=false;quizAnswered=false;$('quiz-play').hidden=true;$('quiz-result').hidden=true;$('quiz-setup').hidden=false;$('quiz-photo').value='';$('quiz-consent').checked=false;quizMessage('');
@@ -1397,7 +1400,7 @@
   $('quiz-open').addEventListener('click',()=>{menu.style.display='none';quizPanel.style.display='block';resetQuizView();});
   $('quiz-close').addEventListener('click',()=>{quizPanel.style.display='none';menu.style.display='block';});
   $('quiz-generate').addEventListener('click',async()=>{
-    const button=$('quiz-generate');button.disabled=true;quizMessage('Die 10 Fragen werden erstellt …');
+    const button=$('quiz-generate');button.disabled=true;quizMessage(Number($('quiz-count').value)+' Fragen werden erstellt …');
     try{await generateQuiz();}catch(error){quizMessage(error.message||'Fragen konnten nicht erstellt werden.',true);}
     button.disabled=false;
   });
